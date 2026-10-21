@@ -1,0 +1,28 @@
+# Xport Gateway — source available under the Business Source License 1.1
+# Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary
+
+server:
+  # Address the gateway listens on.
+  host: 0.0.0.0
+  port: 443
+  # Wildcard domain terminating here; the first DNS label (the session
+  # name) is used for routing.
+  public_domain: "xport.sh"
+
+tls:
+  # Wildcard certificate for *.xport.sh and private key. Leave empty for
+  # plain HTTP (development, or behind a TLS-terminating proxy).
+  cert_file: ""
+  key_file: ""
+
+routing:
+  # Relay that receives traffic for all session names without a more
+  # specific entry.
+  default_upstream: "http://127.0.0.1:8080"
+  # Optional per-name upstreams, e.g. persistent aliases:
+  # table:
+  #   demo: "http://10.0.0.2:8080"
+
+logging:
+  # Log level: debug, info, warn, error.
+  level: info
