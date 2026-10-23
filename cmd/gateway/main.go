@@ -12,6 +12,7 @@ import (
 
 	"xport.dev/gateway/internal/config"
 	"xport.dev/gateway/internal/server"
+	"xport.dev/gateway/internal/version"
 )
 
 func main() {
@@ -22,6 +23,11 @@ func main() {
 }
 
 func run() error {
+	if len(os.Args) > 1 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
+		fmt.Println(version.String())
+		return nil
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)

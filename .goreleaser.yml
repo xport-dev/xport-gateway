@@ -1,0 +1,55 @@
+# Xport Gateway — release build
+# Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary.
+#
+# Run by .github/workflows/release.yml on tags v*. Local dry run:
+#   goreleaser release --snapshot --clean
+version: 2
+
+project_name: xport-gateway
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: xport-gateway
+    main: ./cmd/gateway
+    binary: xport-gateway
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X xport.dev/gateway/internal/version.Version={{ .Version }}
+      - -X xport.dev/gateway/internal/version.Commit={{ .ShortCommit }}
+      - -X xport.dev/gateway/internal/version.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos: [linux]
+    goarch: [amd64, arm64]
+
+# Plain binaries (no archives): xport-gateway-linux-<arch>. They are
+# published to the R2 bucket (<tag>/ and /latest/) by the release
+# workflow (scripts/publish-r2.sh).
+archives:
+  - id: xport-gateway
+    formats: [binary]
+    name_template: "{{ .ProjectName }}-{{ .Os }}-{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+release:
+  # Public downloads come from the R2 bucket; the GitHub release is the
+  # internal record.
+  prerelease: auto
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
