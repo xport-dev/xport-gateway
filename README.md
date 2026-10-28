@@ -50,6 +50,34 @@ from the R2 bucket, verifies its sha256 checksum and installs it to
 latest release. To pin a version: `XPORT_GATEWAY_VERSION=v0.1.0 sh -c
 'curl -fsSL https://install.xport.sh/install.sh | sh'`.
 
+## Docker
+
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published to GHCR on
+every release:
+
+```bash
+docker run -d --name xport-gateway \
+  -p 8081:8081 \
+  -v "$PWD/gateway.yaml:/etc/xport/gateway.yaml:ro" \
+  ghcr.io/xport-dev/xport-gateway:latest
+```
+
+Images:
+`ghcr.io/xport-dev/xport-gateway:latest`,
+`ghcr.io/xport-dev/xport-gateway:<tag>`.
+
+Configuration comes from the mounted `/etc/xport/gateway.yaml` **or**
+entirely from environment variables — no file needed. The most important
+ones:
+
+- `XPORT_GATEWAY_SERVER_PORT` — listen port (inside the container)
+- `XPORT_GATEWAY_SERVER_PUBLIC_DOMAIN` — wildcard domain terminating here
+- `XPORT_GATEWAY_ROUTING_DEFAULT_UPSTREAM` — relay receiving all traffic
+- `XPORT_GATEWAY_TLS_CERT_FILE` / `XPORT_GATEWAY_TLS_KEY_FILE` — TLS
+
+A [docker-compose.yml](docker-compose.yml) example is included for
+convenience (also shows the relay alongside).
+
 ## Release (maintainers)
 
 Push a tag to publish:
@@ -62,8 +90,9 @@ git tag v0.1.0 && git push origin v0.1.0
 binaries, `version.json` and `install.sh` to the `xport-sh-installer`
 R2 bucket. Required GitHub secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY`,
 `R2_SECRET_ACCESS_KEY`; variable: `R2_BASE_URL` (public bucket URL,
-e.g. `https://install.xport.sh`). A published version is immutable —
-re-publishing the same tag fails on purpose.
+e.g. `https://install.xport.sh`). The GHCR image push uses
+`GITHUB_TOKEN` automatically — no extra secret. A published version is
+immutable — re-publishing the same tag fails on purpose.
 
 ## Configuration
 
