@@ -1,4 +1,4 @@
-# Xport Gateway — convenience example, NOT used by CI.
+# xPort Gateway — convenience example, NOT used by CI.
 # Requires a gateway.yaml next to this file (see config.example.yaml);
 # environment variables (XPORT_GATEWAY_*) work instead of the mounted
 # file. The container listens on 8081 here — set server.port accordingly.
@@ -13,7 +13,7 @@ services:
     # env_file:
     #   - gateway.env
 
-  # Run an Xport relay behind the gateway:
+  # Run an xPort relay behind the gateway:
   # relay:
   #   image: ghcr.io/xport-dev/xport-relay:latest
   #   restart: unless-stopped

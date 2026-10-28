@@ -1,18 +1,18 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://cdn.xport.dev/logo/xport_logo_w.png">
-  <img alt="Xport logo" src="https://cdn.xport.dev/logo/xport_logo.png" width="420">
+  <img alt="xPort logo" src="https://cdn.xport.dev/logo/xport_logo.png" width="420">
 </picture>
 
-# Xport Gateway
+# xPort Gateway
 
-Terminates traffic for `*.xport.sh` and routes it to [Xport
+Terminates traffic for `*.xport.sh` and routes it to [xPort
 relays](https://github.com/xport-dev/xport-relay). The gateway is the
-public edge of the Xport infrastructure: it holds the wildcard TLS
+public edge of the xPort infrastructure: it holds the wildcard TLS
 certificate and decides, by the first DNS label of the Host header
 (the session name), which relay receives the request. The original Host
 header is preserved so relays can resolve the session.
 
-Part of the Xport project, alongside
+Part of the xPort project, alongside
 [xport-relay](https://github.com/xport-dev/xport-relay) and
 [xport-cli](https://github.com/xport-dev/xport-cli).
 

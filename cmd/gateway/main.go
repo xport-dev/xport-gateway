@@ -1,4 +1,4 @@
-// Command gateway is the Xport gateway entry point: it terminates
+// Command gateway is the xPort gateway entry point: it terminates
 // *.xport.sh traffic and routes it to relay upstreams.
 package main
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in the Xport gateway.
+Thanks for your interest in the xPort gateway.
 
 ## Getting Started
 

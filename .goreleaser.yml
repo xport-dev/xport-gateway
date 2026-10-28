@@ -1,4 +1,4 @@
-# Xport Gateway — release build
+# xPort Gateway — release build
 # Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary.
 #
 # Run by .github/workflows/release.yml on tags v*. Local dry run:
