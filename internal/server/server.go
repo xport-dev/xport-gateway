@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"xport.dev/gateway/internal/config"
@@ -20,6 +21,7 @@ type Server struct {
 	cfg *config.Config
 	log *slog.Logger
 	srv *http.Server
+	mu  sync.Mutex
 	ln  net.Listener
 }
 
@@ -28,7 +30,7 @@ func New(cfg *config.Config, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	router, err := proxy.New(cfg)
+	router, err := proxy.New(cfg, log)
 	if err != nil {
 		return nil, err
 	}
@@ -41,14 +43,23 @@ func New(cfg *config.Config, log *slog.Logger) (*Server, error) {
 		cfg: cfg,
 		log: log,
 		srv: &http.Server{
-			Handler:           mux,
+			// Timeouts protect the public edge from slowloris-style
+			// attacks and stuck clients. Hijacked connections (the
+			// relay's WebSocket tunnels) are exempt once upgraded.
 			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    1 << 20, // 1 MiB
+			Handler:           mux,
 		},
 	}, nil
 }
 
 // Addr returns the address the server is listening on once started.
 func (s *Server) Addr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.ln == nil {
 		return ""
 	}
@@ -63,7 +74,9 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listening on %s: %w", addr, err)
 	}
+	s.mu.Lock()
 	s.ln = ln
+	s.mu.Unlock()
 	s.log.Info("gateway listening", "addr", ln.Addr().String(), "tls", s.cfg.TLS.CertFile != "")
 
 	errCh := make(chan error, 1)

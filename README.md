@@ -7,14 +7,20 @@ certificate and decides, by the first DNS label of the Host header
 (the session name), which relay receives the request. The original Host
 header is preserved so relays can resolve the session.
 
+Part of the Xport project, alongside
+[xport-relay](https://github.com/xport-dev/xport-relay) and
+[xport-cli](https://github.com/xport-dev/xport-cli).
+
 ## Status
 
 Early development. Implemented so far:
 
 - Reverse proxy routing by session name (Host header)
+- Host enforcement: requests outside the configured public domain are
+  rejected with 421 Misdirected Request
 - Per-name upstream table with default fallback
 - Optional TLS termination (wildcard certificate)
-- Health endpoint, graceful shutdown
+- Health endpoint, graceful shutdown, server timeouts
 - YAML configuration with environment overrides
 
 ## Build
@@ -65,6 +71,12 @@ Configuration file: `/etc/xport/gateway.yaml` (override the directory
 with `XPORT_GATEWAY_CONFIG_DIR`). Every option also works as an
 environment variable, e.g. `XPORT_GATEWAY_SERVER_PORT` or
 `XPORT_GATEWAY_ROUTING_DEFAULT_UPSTREAM`.
+
+`server.public_domain` is **enforced**: requests whose Host is not the
+configured apex or a single-level subdomain of it (e.g. `xport.sh` or
+`k7fz2.xport.sh`, case-insensitive) are rejected with 421 Misdirected
+Request. Requests matching the domain get the original Host header
+passed upstream intact, so relays can resolve the session.
 
 ## Test
 

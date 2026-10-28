@@ -1,10 +1,15 @@
 // Package proxy routes public requests to relay upstreams. Routing is
 // by first DNS label of the Host header (the session name); the original
 // Host header is preserved so the relay can resolve the session.
+//
+// Requests whose Host does not belong to the configured public_domain
+// (the apex or a single-level subdomain of it) are rejected with
+// 421 Misdirected Request: they were not meant for this server.
 package proxy
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -16,13 +21,18 @@ import (
 // Router picks an upstream per request and proxies to it.
 type Router struct {
 	cfg     *config.Config
+	log     *slog.Logger
 	proxies map[string]*httputil.ReverseProxy
 }
 
 // New builds a Router from configuration. Upstream URLs are validated
-// eagerly so a bad config fails at startup, not at request time.
-func New(cfg *config.Config) (*Router, error) {
-	r := &Router{cfg: cfg, proxies: map[string]*httputil.ReverseProxy{}}
+// eagerly so a bad config fails at startup, not at request time. A nil
+// log falls back to slog.Default().
+func New(cfg *config.Config, log *slog.Logger) (*Router, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	r := &Router{cfg: cfg, log: log, proxies: map[string]*httputil.ReverseProxy{}}
 
 	if cfg.Routing.DefaultUpstream != "" {
 		if err := r.addUpstream("", cfg.Routing.DefaultUpstream); err != nil {
@@ -64,21 +74,37 @@ func (r *Router) addUpstream(name, upstream string) error {
 		base(req)
 		req.Host = host
 	}
-	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+	// Internal dial errors must not leak to public clients: log the
+	// detail server-side and answer with a generic 502.
+	proxy.ErrorHandler = func(w http.ResponseWriter, req *http.Request, err error) {
+		r.log.Warn("upstream unreachable",
+			"host", req.Host,
+			"upstream", target.Host,
+			"err", err,
+		)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
-		_, _ = fmt.Fprintf(w, `{"error":"upstream unreachable: %s"}`+"\n", err)
+		_, _ = fmt.Fprintln(w, `{"error":"Bad Gateway"}`)
 	}
 
 	r.proxies[name] = proxy
 	return nil
 }
 
-// ServeHTTP routes the request to the upstream for its session name and
-// proxies it. Names without an upstream entry fall back to the default;
-// without a default, the gateway answers 404 (unknown names must not be
-// distinguishable from routing misses).
+// ServeHTTP rejects Hosts outside the configured public_domain with
+// 421 Misdirected Request, then routes the request to the upstream for
+// its session name. Names without an upstream entry fall back to the
+// default; without a default, the gateway answers 404 (unknown names
+// must not be distinguishable from routing misses).
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if !hostAllowed(req.Host, r.cfg.Server.PublicDomain) {
+		r.log.Warn("rejected misdirected request", "host", req.Host)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMisdirectedRequest)
+		_, _ = fmt.Fprintln(w, `{"error":"Misdirected Request"}`)
+		return
+	}
+
 	name := HostLabel(req.Host)
 	p, ok := r.proxies[name]
 	if !ok {
@@ -91,13 +117,34 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	p.ServeHTTP(w, req)
 }
 
+// hostAllowed reports whether hostport belongs to domain: the exact
+// apex (case-insensitive) or any single-level subdomain of it. An empty
+// domain disables the check.
+func hostAllowed(hostport, domain string) bool {
+	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+	if domain == "" {
+		return true
+	}
+	host := strings.ToLower(hostOnly(hostport))
+	if host == domain {
+		return true
+	}
+	rest := strings.TrimSuffix(host, "."+domain)
+	return rest != host && rest != "" && !strings.Contains(rest, ".")
+}
+
+// hostOnly strips any port from a Host header value.
+func hostOnly(hostport string) string {
+	if i := strings.LastIndex(hostport, ":"); i > -1 && !strings.Contains(hostport[i:], "]") {
+		return hostport[:i]
+	}
+	return hostport
+}
+
 // HostLabel extracts the first DNS label of a Host header value (the
 // session name), stripping any port.
 func HostLabel(hostport string) string {
-	host := hostport
-	if i := strings.LastIndex(hostport, ":"); i > -1 && !strings.Contains(hostport[i:], "]") {
-		host = hostport[:i]
-	}
+	host := hostOnly(hostport)
 	if i := strings.Index(host, "."); i > -1 {
 		host = host[:i]
 	}

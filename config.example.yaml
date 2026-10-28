@@ -5,8 +5,10 @@ server:
   # Address the gateway listens on.
   host: 0.0.0.0
   port: 443
-  # Wildcard domain terminating here; the first DNS label (the session
-  # name) is used for routing.
+  # Wildcard domain terminating here, ENFORCED: requests whose Host is
+  # not this apex or a single-level subdomain of it are rejected with
+  # 421 Misdirected Request. The first DNS label (the session name) is
+  # used for routing. Empty disables the check.
   public_domain: "xport.sh"
 
 tls:

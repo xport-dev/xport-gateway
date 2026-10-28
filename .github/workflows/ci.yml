@@ -1,0 +1,34 @@
+# Xport Gateway — CI
+# Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary.
+#
+# Runs on every push and pull request: build, vet, race-enabled tests.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, vet, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test (race detector)
+        run: go test -race ./...

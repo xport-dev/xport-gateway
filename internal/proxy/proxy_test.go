@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"xport.dev/gateway/internal/config"
@@ -33,7 +34,7 @@ func TestProxiesToDefaultUpstream(t *testing.T) {
 
 	cfg := config.Default()
 	cfg.Routing.DefaultUpstream = relay.srv.URL
-	router, err := New(cfg)
+	router, err := New(cfg, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -66,7 +67,7 @@ func TestTableEntryWinsOverDefault(t *testing.T) {
 	cfg := config.Default()
 	cfg.Routing.DefaultUpstream = def.srv.URL
 	cfg.Routing.Table = map[string]string{"demo": dedicated.srv.URL}
-	router, err := New(cfg)
+	router, err := New(cfg, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -95,7 +96,7 @@ func TestTableEntryWinsOverDefault(t *testing.T) {
 }
 
 func TestNoUpstream404(t *testing.T) {
-	router, err := New(config.Default())
+	router, err := New(config.Default(), nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -117,7 +118,7 @@ func TestNoUpstream404(t *testing.T) {
 func TestUpstreamUnreachable502(t *testing.T) {
 	cfg := config.Default()
 	cfg.Routing.DefaultUpstream = "http://127.0.0.1:1"
-	router, err := New(cfg)
+	router, err := New(cfg, nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -135,8 +136,102 @@ func TestUpstreamUnreachable502(t *testing.T) {
 		t.Errorf("status = %d, want 502", resp.StatusCode)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	if len(body) == 0 {
-		t.Error("empty error body")
+	if string(body) != "{\"error\":\"Bad Gateway\"}\n" {
+		t.Errorf("body = %q, want generic error", body)
+	}
+	for _, leak := range []string{"dial", "127.0.0.1", "connection refused"} {
+		if strings.Contains(string(body), leak) {
+			t.Errorf("body leaks internal detail %q: %q", leak, body)
+		}
+	}
+}
+
+func TestForeignHostRejected421(t *testing.T) {
+	relay := newFakeRelay(t)
+	cfg := config.Default()
+	cfg.Routing.DefaultUpstream = relay.srv.URL
+	router, err := New(cfg, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	gw := httptest.NewServer(router)
+	defer gw.Close()
+
+	get := func(host string) *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, gw.URL+"/", nil)
+		req.Host = host
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	for _, host := range []string{"evil.example.com", "notxport.sh", "a.b.xport.sh", "xport.sh.evil.com"} {
+		resp := get(host)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMisdirectedRequest {
+			t.Errorf("host %q: status = %d, want 421", host, resp.StatusCode)
+		}
+	}
+
+	// The apex itself and single-level subdomains stay reachable, and
+	// the Host header must arrive at the relay intact.
+	for _, host := range []string{"xport.sh", "k7fz2.xport.sh", "DEMO.XPORT.SH"} {
+		resp := get(host)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("host %q: status = %d, want 200", host, resp.StatusCode)
+		}
+		if got := <-relay.gotHost; !strings.EqualFold(got, host) {
+			t.Errorf("upstream saw Host = %q, want original %q", got, host)
+		}
+		<-relay.gotPath
+	}
+}
+
+func TestEmptyPublicDomainSkipsCheck(t *testing.T) {
+	cfg := config.Default()
+	cfg.Server.PublicDomain = ""
+	cfg.Routing.DefaultUpstream = "http://127.0.0.1:1" // unreachable; only the status matters
+	router, err := New(cfg, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	gw := httptest.NewServer(router)
+	defer gw.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, gw.URL+"/", nil)
+	req.Host = "anything.example.com"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusMisdirectedRequest {
+		t.Error("421 with empty public_domain, want check disabled")
+	}
+}
+
+func TestHostAllowed(t *testing.T) {
+	cases := []struct {
+		host, domain string
+		want         bool
+	}{
+		{"xport.sh", "xport.sh", true},
+		{"k7fz2.xport.sh", "xport.sh", true},
+		{"k7fz2.xport.sh:443", "xport.sh", true},
+		{"DEMO.XPORT.SH", "xport.sh", true},
+		{"evil.example.com", "xport.sh", false},
+		{"notxport.sh", "xport.sh", false},
+		{"a.b.xport.sh", "xport.sh", false},
+		{"xport.sh.evil.com", "xport.sh", false},
+		{"anything.example.com", "", true},
+	}
+	for _, c := range cases {
+		if got := hostAllowed(c.host, c.domain); got != c.want {
+			t.Errorf("hostAllowed(%q, %q) = %v, want %v", c.host, c.domain, got, c.want)
+		}
 	}
 }
 
@@ -144,7 +239,7 @@ func TestNewRejectsBadUpstream(t *testing.T) {
 	for _, upstream := range []string{"ftp://x", "http://", "://bad"} {
 		cfg := config.Default()
 		cfg.Routing.DefaultUpstream = upstream
-		if _, err := New(cfg); err == nil {
+		if _, err := New(cfg, nil); err == nil {
 			t.Errorf("upstream %q: expected error, got nil", upstream)
 		}
 	}

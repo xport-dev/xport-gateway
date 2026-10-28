@@ -28,8 +28,10 @@ type ServerConfig struct {
 	Host string `mapstructure:"host"`
 	Port int    `mapstructure:"port"`
 	// PublicDomain is the wildcard domain terminating here, e.g.
-	// "xport.sh". Only its first label is used for routing; the rest is
-	// opaque.
+	// "xport.sh". Requests whose Host is not the apex or a single-level
+	// subdomain of it are rejected with 421 Misdirected Request. Only
+	// the first label is used for routing; the rest is opaque. Empty
+	// disables the check.
 	PublicDomain string `mapstructure:"public_domain"`
 }
 
