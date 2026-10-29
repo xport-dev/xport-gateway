@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary.
 #
-# Xport Gateway installer for Linux:
+# xPort Gateway installer for Linux:
 #
 #   curl -fsSL https://install.xport.sh/install.sh | sh
 #

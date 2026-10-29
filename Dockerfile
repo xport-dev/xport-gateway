@@ -1,4 +1,4 @@
-# Xport Gateway — production image (distroless, non-root).
+# xPort Gateway — production image (distroless, non-root).
 # GoReleaser copies the compiled static binary (CGO_ENABLED=0) into the
 # build context as xport-gateway. Configuration comes from environment
 # variables (XPORT_GATEWAY_*) or a YAML file mounted at
