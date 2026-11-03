@@ -43,17 +43,14 @@ cp config.example.yaml /etc/xport/gateway.yaml   # or use env vars
 
 ## Install
 
-On Linux, as root:
+Build from source (Go 1.27+):
 
 ```bash
-curl -fsSL https://install.xport.sh/install.sh | sh
+go build -o gateway ./cmd/gateway
 ```
 
-The script detects the architecture (amd64/arm64), downloads the binary
-from the R2 bucket, verifies its sha256 checksum and installs it to
-`/usr/local/bin`. Updating is the same command — it always installs the
-latest release. To pin a version: `XPORT_GATEWAY_VERSION=v0.1.0 sh -c
-'curl -fsSL https://install.xport.sh/install.sh | sh'`.
+Or use the pinned release image from GHCR (below) — there is
+intentionally no `curl | sh` installer for server components.
 
 ## Docker
 
@@ -91,13 +88,15 @@ Push a tag to publish:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-`.github/workflows/release.yml` builds with GoReleaser and uploads the
-binaries, `version.json` and `install.sh` to the `xport-sh-installer`
-R2 bucket. Required GitHub secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY`,
-`R2_SECRET_ACCESS_KEY`; variable: `R2_BASE_URL` (public bucket URL,
-e.g. `https://install.xport.sh`). The GHCR image push uses
-`GITHUB_TOKEN` automatically — no extra secret. A published version is
-immutable — re-publishing the same tag fails on purpose.
+`.github/workflows/release.yml` builds with GoReleaser, publishes a
+GitHub release plus a multi-arch GHCR image, and uploads the binaries
+and `version.json` to the `xport-sh-installer` R2 bucket — the
+operator's own update channel for the hosted fleet (self-hosters use
+the GH release or the image). Required GitHub secrets: `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY`, `R2_SECRET_ACCESS_KEY`; variable: `R2_BASE_URL`
+(public bucket URL). The GHCR image push uses `GITHUB_TOKEN`
+automatically — no extra secret. A published version is immutable —
+re-publishing the same tag fails on purpose.
 
 ## Configuration
 
