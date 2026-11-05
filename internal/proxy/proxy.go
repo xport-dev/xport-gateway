@@ -91,13 +91,14 @@ func (r *Router) addUpstream(name, upstream string) error {
 	return nil
 }
 
-// ServeHTTP rejects Hosts outside the configured public_domain with
+// ServeHTTP rejects Hosts outside the configured public domains with
 // 421 Misdirected Request, then routes the request to the upstream for
 // its session name. Names without an upstream entry fall back to the
 // default; without a default, the gateway answers 404 (unknown names
 // must not be distinguishable from routing misses).
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if !hostAllowed(req.Host, r.cfg.Server.PublicDomain) {
+	domains := []string{r.cfg.Server.PublicDomain, r.cfg.Server.FreeDomain}
+	if !hostAllowed(req.Host, domains...) {
 		r.log.Warn("rejected misdirected request", "host", req.Host)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusMisdirectedRequest)
@@ -117,20 +118,28 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	p.ServeHTTP(w, req)
 }
 
-// hostAllowed reports whether hostport belongs to domain: the exact
-// apex (case-insensitive) or any single-level subdomain of it. An empty
-// domain disables the check.
-func hostAllowed(hostport, domain string) bool {
-	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
-	if domain == "" {
-		return true
-	}
+// hostAllowed reports whether hostport belongs to one of the domains:
+// the exact apex (case-insensitive) or any single-level subdomain of
+// it. When every configured domain is empty the check is disabled
+// (self-hosters serving any Host).
+func hostAllowed(hostport string, domains ...string) bool {
 	host := strings.ToLower(hostOnly(hostport))
-	if host == domain {
-		return true
+	configured := false
+	for _, domain := range domains {
+		domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+		if domain == "" {
+			continue
+		}
+		configured = true
+		if host == domain {
+			return true
+		}
+		rest := strings.TrimSuffix(host, "."+domain)
+		if rest != host && rest != "" && !strings.Contains(rest, ".") {
+			return true
+		}
 	}
-	rest := strings.TrimSuffix(host, "."+domain)
-	return rest != host && rest != "" && !strings.Contains(rest, ".")
+	return !configured
 }
 
 // hostOnly strips any port from a Host header value.

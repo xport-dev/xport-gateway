@@ -235,6 +235,57 @@ func TestHostAllowed(t *testing.T) {
 	}
 }
 
+func TestHostAllowedMultipleDomains(t *testing.T) {
+	// The hosted gateway terminates both xport.sh (paid/vanity) and
+	// xport.free (anonymous/free-tier) — the relay's free_base twin.
+	for host, want := range map[string]bool{
+		"demo.xport.sh":     true,
+		"demo.xport.free":   true,
+		"xport.sh":          true,
+		"xport.free":        true,
+		"a.b.xport.free":    false, // second-level is never a session host
+		"notxport.free":     false,
+		"evil.example.com":  false,
+	} {
+		if got := hostAllowed(host, "xport.sh", "xport.free"); got != want {
+			t.Errorf("hostAllowed(%q, xport.sh+xport.free) = %v, want %v", host, got, want)
+		}
+	}
+	// All-empty domains keep the check disabled (self-hosters).
+	if !hostAllowed("anything.example.com", "", "") {
+		t.Error("all-empty domains must disable the check")
+	}
+}
+
+func TestFreeDomainRoutedToUpstream(t *testing.T) {
+	cfg := config.Default()
+	cfg.Server.PublicDomain = "xport.sh"
+	cfg.Server.FreeDomain = "xport.free"
+	relay := newFakeRelay(t)
+	cfg.Routing.DefaultUpstream = relay.srv.URL
+	router, err := New(cfg, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	gw := httptest.NewServer(router)
+	defer gw.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, gw.URL+"/", nil)
+	req.Host = "k7fz2.xport.free"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for a free-domain host", resp.StatusCode)
+	}
+	if got := <-relay.gotHost; !strings.EqualFold(got, "k7fz2.xport.free") {
+		t.Errorf("upstream saw Host = %q, want original", got)
+	}
+	<-relay.gotPath
+}
+
 func TestNewRejectsBadUpstream(t *testing.T) {
 	for _, upstream := range []string{"ftp://x", "http://", "://bad"} {
 		cfg := config.Default()

@@ -10,6 +10,9 @@ server:
   # 421 Misdirected Request. The first DNS label (the session name) is
   # used for routing. Empty disables the check.
   public_domain: "xport.sh"
+  # Secondary wildcard domain for anonymous/free-tier sessions (the
+  # relay's free_base). Empty = one domain for everyone.
+  free_domain: ""
 
 tls:
   # Wildcard certificate for *.xport.sh and private key. Leave empty for

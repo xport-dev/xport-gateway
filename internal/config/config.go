@@ -27,12 +27,16 @@ type Config struct {
 type ServerConfig struct {
 	Host string `mapstructure:"host"`
 	Port int    `mapstructure:"port"`
-	// PublicDomain is the wildcard domain terminating here, e.g.
-	// "xport.sh". Requests whose Host is not the apex or a single-level
-	// subdomain of it are rejected with 421 Misdirected Request. Only
-	// the first label is used for routing; the rest is opaque. Empty
-	// disables the check.
+	// PublicDomain is the primary wildcard domain terminating here, e.g.
+	// "xport.sh". Requests whose Host is neither the apex nor a
+	// single-level subdomain of PublicDomain or FreeDomain are rejected
+	// with 421 Misdirected Request. Only the first label is used for
+	// routing; the rest is opaque. Empty disables the check.
 	PublicDomain string `mapstructure:"public_domain"`
+	// FreeDomain is the secondary wildcard domain (anonymous/free-tier
+	// sessions), e.g. "xport.free". Empty serves every request from
+	// PublicDomain (self-hosters with one domain).
+	FreeDomain string `mapstructure:"free_domain"`
 }
 
 // TLSConfig controls TLS termination. Empty cert/key means plain HTTP,
@@ -115,6 +119,7 @@ func viperFor() *viper.Viper {
 	v.SetDefault("server.host", d.Server.Host)
 	v.SetDefault("server.port", d.Server.Port)
 	v.SetDefault("server.public_domain", d.Server.PublicDomain)
+	v.SetDefault("server.free_domain", d.Server.FreeDomain)
 	v.SetDefault("tls.cert_file", d.TLS.CertFile)
 	v.SetDefault("tls.key_file", d.TLS.KeyFile)
 	v.SetDefault("routing.default_upstream", d.Routing.DefaultUpstream)
