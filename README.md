@@ -5,6 +5,8 @@
 
 # xPort Gateway
 
+*Developed and maintained by HostAtlas Technologies LLC, an Akyros Labs subsidiary.*
+
 Terminates traffic for `*.xport.sh` and routes it to [xPort
 relays](https://github.com/xport-dev/xport-relay). The gateway is the
 public edge of the xPort infrastructure: it holds the wildcard TLS
@@ -14,7 +16,8 @@ header is preserved so relays can resolve the session.
 
 Part of the xPort project, alongside
 [xport-relay](https://github.com/xport-dev/xport-relay) and
-[xport-cli](https://github.com/xport-dev/xport-cli).
+[xport-protocol](https://github.com/xport-dev/xport-protocol). The
+proprietary xPort CLI connects through it.
 
 ## Status
 
@@ -123,4 +126,4 @@ Business Source License 1.1 — source available.
 Copyright (c) 2026 HostAtlas Technologies LLC, an Akyros Labs subsidiary.
 Self-hosting for yourself and your organization is permitted; offering a
 competing hosted service to third parties is not. Each version converts
-to the GNU Apache 2.0 four years after publication.
+to the Apache License 2.0 four years after publication.
