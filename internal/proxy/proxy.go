@@ -92,13 +92,15 @@ func (r *Router) addUpstream(name, upstream string) error {
 }
 
 // ServeHTTP rejects Hosts outside the configured public domains with
-// 421 Misdirected Request, then routes the request to the upstream for
-// its session name. Names without an upstream entry fall back to the
-// default; without a default, the gateway answers 404 (unknown names
-// must not be distinguishable from routing misses).
+// 421 Misdirected Request — unless the request carries the BYOD edge
+// token (added by the nginx vhost for verified custom domains) — then
+// routes the request to the upstream for its session name. Names without
+// an upstream entry fall back to the default; without a default, the
+// gateway answers 404 (unknown names must not be distinguishable from
+// routing misses).
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	domains := []string{r.cfg.Server.PublicDomain, r.cfg.Server.FreeDomain}
-	if !hostAllowed(req.Host, domains...) {
+	if !r.byodAuthorized(req) && !hostAllowed(req.Host, domains...) {
 		r.log.Warn("rejected misdirected request", "host", req.Host)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusMisdirectedRequest)
@@ -116,6 +118,16 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	p.ServeHTTP(w, req)
+}
+
+// byodAuthorized reports whether the request presents the shared edge
+// token that nginx adds for BYOD vhosts. The gateway only listens on a
+// loopback/trusted address, so possession of the token is a stand-in
+// for "the edge already validated this Host".
+func (r *Router) byodAuthorized(req *http.Request) bool {
+	token := r.cfg.Server.BYODHeader
+
+	return token != "" && req.Header.Get("X-xPort-Edge-Token") == token
 }
 
 // hostAllowed reports whether hostport belongs to one of the domains:

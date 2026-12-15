@@ -13,6 +13,11 @@ server:
   # Secondary wildcard domain for anonymous/free-tier sessions (the
   # relay's free_base). Empty = one domain for everyone.
   free_domain: ""
+  # Shared secret with the TLS-terminating edge for BYOD custom domains:
+  # the edge vhost adds `X-xPort-Edge-Token: <secret>` and such requests
+  # skip the Host allow-list. Only set this on a loopback/trusted
+  # listener. Empty disables the bypass (BYOD stays rejected with 421).
+  byod_header: ""
 
 tls:
   # Wildcard certificate for *.xport.sh and private key. Leave empty for

@@ -190,6 +190,75 @@ func TestForeignHostRejected421(t *testing.T) {
 	}
 }
 
+func TestByodEdgeTokenBypassesHostCheck(t *testing.T) {
+	relay := newFakeRelay(t)
+	cfg := config.Default()
+	cfg.Server.BYODHeader = "edge-secret"
+	cfg.Routing.DefaultUpstream = relay.srv.URL
+	router, err := New(cfg, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	gw := httptest.NewServer(router)
+	defer gw.Close()
+
+	get := func(host, token string) *http.Response {
+		req, _ := http.NewRequest(http.MethodGet, gw.URL+"/", nil)
+		req.Host = host
+		if token != "" {
+			req.Header.Set("X-xPort-Edge-Token", token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	// A verified BYOD custom domain passes when the edge token matches…
+	resp := get("share.acme.com", "edge-secret")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("token host: status = %d, want 200", resp.StatusCode)
+	}
+	if got := <-relay.gotHost; got != "share.acme.com" {
+		t.Errorf("upstream saw Host = %q, want original", got)
+	}
+	<-relay.gotPath
+
+	// …without the token or with a wrong one it stays a misdirected request.
+	for _, token := range []string{"", "wrong"} {
+		resp := get("share.acme.com", token)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMisdirectedRequest {
+			t.Errorf("token %q: status = %d, want 421", token, resp.StatusCode)
+		}
+	}
+}
+
+func TestByodBypassDisabledWithoutHeaderConfig(t *testing.T) {
+	cfg := config.Default()
+	cfg.Routing.DefaultUpstream = "http://127.0.0.1:1" // unreachable; only the status matters
+	router, err := New(cfg, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	gw := httptest.NewServer(router)
+	defer gw.Close()
+
+	req, _ := http.NewRequest(http.MethodGet, gw.URL+"/", nil)
+	req.Host = "share.acme.com"
+	req.Header.Set("X-xPort-Edge-Token", "forged")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusMisdirectedRequest {
+		t.Errorf("status = %d, want 421 with unset byod_header", resp.StatusCode)
+	}
+}
+
 func TestEmptyPublicDomainSkipsCheck(t *testing.T) {
 	cfg := config.Default()
 	cfg.Server.PublicDomain = ""

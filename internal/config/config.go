@@ -37,6 +37,13 @@ type ServerConfig struct {
 	// sessions), e.g. "xport.free". Empty serves every request from
 	// PublicDomain (self-hosters with one domain).
 	FreeDomain string `mapstructure:"free_domain"`
+	// BYODHeader is a shared secret between the TLS-terminating edge
+	// (nginx) and this gateway: requests carrying a matching
+	// X-xPort-Edge-Token header skip the Host allow-list, which is how
+	// BYOD custom domains reach the relay. Only meaningful on a
+	// loopback/trusted listener — anyone who can reach the gateway
+	// directly can forge the header. Empty disables the bypass.
+	BYODHeader string `mapstructure:"byod_header"`
 }
 
 // TLSConfig controls TLS termination. Empty cert/key means plain HTTP,
@@ -120,6 +127,7 @@ func viperFor() *viper.Viper {
 	v.SetDefault("server.port", d.Server.Port)
 	v.SetDefault("server.public_domain", d.Server.PublicDomain)
 	v.SetDefault("server.free_domain", d.Server.FreeDomain)
+	v.SetDefault("server.byod_header", d.Server.BYODHeader)
 	v.SetDefault("tls.cert_file", d.TLS.CertFile)
 	v.SetDefault("tls.key_file", d.TLS.KeyFile)
 	v.SetDefault("routing.default_upstream", d.Routing.DefaultUpstream)
