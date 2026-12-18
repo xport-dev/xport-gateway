@@ -43,12 +43,13 @@ func New(cfg *config.Config, log *slog.Logger) (*Server, error) {
 		cfg: cfg,
 		log: log,
 		srv: &http.Server{
-			// Timeouts protect the public edge from slowloris-style
-			// attacks and stuck clients. Hijacked connections (the
-			// relay's WebSocket tunnels) are exempt once upgraded.
+			// ReadHeaderTimeout protects the public edge from
+			// slowloris-style header trickling; IdleTimeout reaps quiet
+			// keep-alive connections. ReadTimeout and WriteTimeout stay
+			// unset on purpose, matching the relay behind us: they bound
+			// the whole body, so they cut off large uploads, long
+			// downloads and SSE streams that tunnels carry legitimately.
 			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       30 * time.Second,
-			WriteTimeout:      30 * time.Second,
 			IdleTimeout:       60 * time.Second,
 			MaxHeaderBytes:    1 << 20, // 1 MiB
 			Handler:           mux,
